@@ -1,0 +1,168 @@
+name: Build Telegram IPA for iDroid
+
+on:
+  push:
+    branches: [ telegram-idroid-build ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build IPA (Xcode 27)
+    runs-on: xcode-27
+    timeout-minutes: 240
+    env:
+      BUILD_CONFIGURATION: release_arm64
+      BAZEL_USER_ROOT: /private/var/tmp/_bazel_telegram_ios
+      BAZEL_CACHE_DIR: ${{ github.workspace }}/.telegram-bazel-cache
+      BAZEL_REPO_CACHE: /private/var/tmp/telegram-bazel-repo-cache
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: false
+
+      - name: Checkout submodules
+        run: git submodule update --init --recursive --depth 1 --jobs 8
+
+      - name: Show Xcode
+        run: |
+          xcodebuild -version
+          ls /Applications | grep -i xcode || true
+
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf \
+            /Users/runner/Library/Developer/CoreSimulator/Caches \
+            /Users/runner/.cargo \
+            /Users/runner/.rustup \
+            /usr/local/lib/android \
+            /Users/runner/Library/Android || true
+          df -h /
+
+      - name: Restore Bazel cache
+        id: bazel-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.BAZEL_CACHE_DIR }}
+            ${{ env.BAZEL_REPO_CACHE }}
+          key: bazel-idroid-release_arm64-${{ hashFiles('versions.json', 'MODULE.bazel', 'MODULE.bazel.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            bazel-idroid-release_arm64-${{ hashFiles('versions.json', 'MODULE.bazel', 'MODULE.bazel.lock') }}-
+            bazel-idroid-release_arm64-
+
+      - name: Write iDroid configuration
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          import json
+          with open("build-system/appstore-configuration.json") as f:
+              cfg = json.load(f)
+          # Bundle/team must match build-system/fake-codesigning profiles.
+          cfg["enable_siri"] = False
+          cfg["enable_icloud"] = False
+          with open("build-system/ci-configuration.json", "w") as f:
+              json.dump(cfg, f, indent="\t")
+              f.write("\n")
+          print(cfg["bundle_id"], cfg["team_id"], cfg["enable_siri"], cfg["enable_icloud"])
+          PY
+
+      - name: App Group fallback patch (iDroid has no App Group entitlement)
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          path = "submodules/TelegramUI/Sources/AppDelegate.swift"
+          src = open(path).read()
+          old = '''        guard let appGroupUrl = maybeAppGroupUrl else {
+              self.mainWindow?.presentNative(UIAlertController(title: nil, message: "Error 2", preferredStyle: .alert))
+              return true
+          }'''
+          new = '''        let appGroupUrl = maybeAppGroupUrl ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!'''
+          assert old in src, "AppDelegate pattern not found"
+          open(path, "w").write(src.replace(old, new, 1))
+          print("patched")
+          PY
+
+      - name: Compute build number
+        id: version
+        run: |
+          set -euo pipefail
+          BUILD_NUMBER_OFFSET="$(cat build_number_offset)"
+          APP_VERSION="$(python3 -c 'import json; print(json.load(open("versions.json"))["app"])')"
+          BUILD_NUMBER="$((BUILD_NUMBER_OFFSET + GITHUB_RUN_NUMBER))"
+          {
+            echo "APP_VERSION=$APP_VERSION"
+            echo "BUILD_NUMBER=$BUILD_NUMBER"
+            echo "IPA_NAME=Telegram-${APP_VERSION}-${BUILD_NUMBER}-idroid.ipa"
+          } >> "$GITHUB_ENV"
+          echo "Telegram ${APP_VERSION} (${BUILD_NUMBER})"
+
+      - name: Build IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$BAZEL_CACHE_DIR" "$BAZEL_REPO_CACHE" artifacts build/artifacts
+          python3 build-system/Make/ImportCertificates.py \
+            --path build-system/fake-codesigning/certs
+          set -o pipefail
+          python3 -u build-system/Make/Make.py \
+            --overrideXcodeVersion \
+            --bazelUserRoot="$BAZEL_USER_ROOT" \
+            --cacheDir="$BAZEL_CACHE_DIR" \
+            build \
+            --configurationPath=build-system/ci-configuration.json \
+            --codesigningInformationPath=build-system/fake-codesigning \
+            --configuration="$BUILD_CONFIGURATION" \
+            --buildNumber="$BUILD_NUMBER" \
+            --disableExtensions \
+            --skipDsym \
+            --ciFast \
+            --continueOnError \
+            --outputBuildArtifactsPath=build/artifacts \
+            2>&1 | tee release-build.log
+
+      - name: Save Bazel cache
+        if: ${{ !cancelled() && steps.bazel-cache.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.BAZEL_CACHE_DIR }}
+            ${{ env.BAZEL_REPO_CACHE }}
+          key: bazel-idroid-release_arm64-${{ hashFiles('versions.json', 'MODULE.bazel', 'MODULE.bazel.lock') }}-${{ github.run_id }}
+
+      - name: Report compiler errors
+        if: failure()
+        run: |
+          grep -E '(^| )error:' release-build.log | tail -30 || true
+          grep -B2 -A10 'Undefined symbols for' release-build.log | tail -50 || true
+          tail -50 release-build.log || true
+
+      - name: Collect IPA
+        run: |
+          set -euo pipefail
+          SRC="$(find build/artifacts bazel-bin/Telegram bazel-out \
+            -name 'Telegram.ipa' -type f 2>/dev/null | head -1 || true)"
+          [ -n "$SRC" ] || { echo "::error::no Telegram.ipa from Make.py"; exit 1; }
+          cp -f "$SRC" "artifacts/${IPA_NAME}"
+          ls -lh "artifacts/${IPA_NAME}"
+          python3 - <<'PY'
+          import os, zipfile
+          path = os.path.join("artifacts", os.environ["IPA_NAME"])
+          with zipfile.ZipFile(path) as z:
+              names = z.namelist()
+          print(f"entries={len(names)} app={any(n.startswith('Payload/Telegram.app/') for n in names)}")
+          PY
+
+      - name: Upload IPA artifact
+        if: success() || failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: Telegram-idroid
+          path: artifacts/${{ env.IPA_NAME }}
+          if-no-files-found: ignore
+          retention-days: 14
