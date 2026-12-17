@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -166,3 +166,16 @@ jobs:
           path: artifacts/${{ env.IPA_NAME }}
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Publish IPA as release (public download)
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="idroid-${APP_VERSION}-${BUILD_NUMBER}"
+          gh release create "$TAG" "artifacts/${IPA_NAME}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Telegram ${APP_VERSION} (${BUILD_NUMBER}) for iDroid" \
+            --notes "Unsigned/fake-signed IPA built from official Telegram-iOS source for iDroid. Extensions disabled, App Group fallback patch." \
+            --prerelease || gh release upload "$TAG" "artifacts/${IPA_NAME}" --repo "$GITHUB_REPOSITORY" --clobber
