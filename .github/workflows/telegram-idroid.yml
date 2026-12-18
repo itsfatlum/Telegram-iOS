@@ -121,9 +121,6 @@ jobs:
             --codesigningInformationPath=build-system/fake-codesigning \
             --configuration="$BUILD_CONFIGURATION" \
             --buildNumber="$BUILD_NUMBER" \
-            --disableExtensions \
-            --skipDsym \
-            --ciFast \
             --continueOnError \
             --outputBuildArtifactsPath=build/artifacts \
             2>&1 | tee release-build.log
@@ -151,6 +148,18 @@ jobs:
             -name 'Telegram.ipa' -type f 2>/dev/null | head -1 || true)"
           [ -n "$SRC" ] || { echo "::error::no Telegram.ipa from Make.py"; exit 1; }
           cp -f "$SRC" "artifacts/${IPA_NAME}"
+          python3 - <<'PY'
+          import os, zipfile, shutil
+          path = os.path.join("artifacts", os.environ["IPA_NAME"])
+          tmp = path + ".tmp"
+          with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+              for item in zin.infolist():
+                  if "/PlugIns/" in item.filename or "/Watch/" in item.filename:
+                      continue
+                  zout.writestr(item, zin.read(item.filename))
+          shutil.move(tmp, path)
+          print("extensions stripped")
+          PY
           ls -lh "artifacts/${IPA_NAME}"
           python3 - <<'PY'
           import os, zipfile
