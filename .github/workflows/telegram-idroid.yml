@@ -78,15 +78,14 @@ jobs:
         run: |
           set -euo pipefail
           python3 <<'PY'
+          import re
           path = "submodules/TelegramUI/Sources/AppDelegate.swift"
           src = open(path).read()
-          old = '''        guard let appGroupUrl = maybeAppGroupUrl else {
-              self.mainWindow?.presentNative(UIAlertController(title: nil, message: "Error 2", preferredStyle: .alert))
-              return true
-          }'''
-          new = '''        let appGroupUrl = maybeAppGroupUrl ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!'''
-          assert old in src, "AppDelegate pattern not found"
-          open(path, "w").write(src.replace(old, new, 1))
+          pattern = re.compile(r"guard let appGroupUrl = maybeAppGroupUrl else \{.*?return true\s*\}", re.S)
+          repl = "let appGroupUrl = maybeAppGroupUrl ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!"
+          src2, n = pattern.subn(repl, src, count=1)
+          assert n == 1, "AppDelegate pattern not found"
+          open(path, "w").write(src2)
           print("patched")
           PY
 
