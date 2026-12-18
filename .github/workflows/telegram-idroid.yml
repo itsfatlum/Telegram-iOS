@@ -125,8 +125,9 @@ jobs:
           chmod +x build-input/bazel-8.3.1-darwin-x86_64
           file build-input/bazel-8.3.1-darwin-x86_64
           build-input/bazel-8.3.1-darwin-x86_64 --version
-          grep -rl 0cac3a67dc5429c68272dc6944104952e9e4cf84b29d126a5ff3fbaa59045217 build-system/ | xargs sed -i '' 's/0cac3a67dc5429c68272dc6944104952e9e4cf84b29d126a5ff3fbaa59045217/0425c87f4d540fdf292b5a77d70401fb5e7a52165956a9e522bebe46acb6e1b2/g'
-          grep -rn 0425c87f build-system/ | head -5
+          grep -rl --exclude-dir=.git --exclude-dir=submodules --exclude-dir=build-input 0cac3a67dc5429c68272dc6944104952e9e4cf84b29d126a5ff3fbaa59045217 . | tee /tmp/hash-files.txt
+          cat /tmp/hash-files.txt | xargs sed -i '' 's/0cac3a67dc5429c68272dc6944104952e9e4cf84b29d126a5ff3fbaa59045217/0425c87f4d540fdf292b5a77d70401fb5e7a52165956a9e522bebe46acb6e1b2/g'
+          grep -rn --exclude-dir=.git --exclude-dir=submodules --exclude-dir=build-input 0425c87f . | head -5
           set -euo pipefail
           mkdir -p "$BAZEL_CACHE_DIR" "$BAZEL_REPO_CACHE" artifacts build/artifacts
           python3 build-system/Make/ImportCertificates.py \
