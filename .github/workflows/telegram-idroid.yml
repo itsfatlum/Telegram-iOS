@@ -120,8 +120,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           uname -m
-          rm -rf build-input/bazel-*
-          ls build-input || true
+          mkdir -p build-input
+          curl -fsSL -o build-input/bazel-8.3.1-darwin-x86_64 https://github.com/bazelbuild/bazel/releases/download/8.3.1/bazel-8.3.1-darwin-x86_64
+          chmod +x build-input/bazel-8.3.1-darwin-x86_64
+          file build-input/bazel-8.3.1-darwin-x86_64
+          build-input/bazel-8.3.1-darwin-x86_64 --version
           set -euo pipefail
           mkdir -p "$BAZEL_CACHE_DIR" "$BAZEL_REPO_CACHE" artifacts build/artifacts
           python3 build-system/Make/ImportCertificates.py \
