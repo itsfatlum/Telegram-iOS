@@ -62,8 +62,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 <<'PY'
-          import subprocess, plistlib
-          OPENSSL = "/opt/homebrew/opt/openssl@3/bin/openssl"
+          import os, subprocess, plistlib
+          OPENSSL = next(p for p in ["/opt/homebrew/opt/openssl@3/bin/openssl", "/usr/local/opt/openssl@3/bin/openssl"] if os.path.exists(p))
           data = subprocess.check_output([OPENSSL, "smime", "-inform", "der", "-verify", "-noverify", "-in", "build-system/fake-codesigning/profiles/Share.mobileprovision"], stderr=subprocess.DEVNULL)
           d = plistlib.loads(data)
           d["Entitlements"]["application-identifier"] = d["Entitlements"]["application-identifier"].replace(".Share", ".BroadcastUpload")
