@@ -21,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+        repository: TelegramMessenger/Telegram-iOS
           fetch-depth: 0
           ref: release-12.0
           submodules: false
