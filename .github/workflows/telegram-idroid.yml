@@ -119,6 +119,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          uname -m
+          rm -rf build-input/bazel-*
+          ls build-input || true
           set -euo pipefail
           mkdir -p "$BAZEL_CACHE_DIR" "$BAZEL_REPO_CACHE" artifacts build/artifacts
           python3 build-system/Make/ImportCertificates.py \
