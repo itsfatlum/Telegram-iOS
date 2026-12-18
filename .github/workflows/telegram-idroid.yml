@@ -65,6 +65,8 @@ jobs:
           import os, subprocess, plistlib, glob, datetime
           OPENSSL = next(p for p in ["/opt/homebrew/opt/openssl@3/bin/openssl", "/usr/local/opt/openssl@3/bin/openssl"] if os.path.exists(p))
           subprocess.check_call([OPENSSL, "pkcs12", "-legacy", "-in", "build-system/fake-codesigning/certs/SelfSigned.p12", "-passin", "pass:", "-nodes", "-out", "/tmp/fake-key.pem"])
+          selfsigned_cert_pem = subprocess.check_output([OPENSSL, "pkcs12", "-legacy", "-in", "build-system/fake-codesigning/certs/SelfSigned.p12", "-clcerts", "-nokeys", "-passin", "pass:"])
+          selfsigned_cert_der = subprocess.check_output([OPENSSL, "x509", "-outform", "DER"], input=selfsigned_cert_pem)
           profiles = sorted(glob.glob("build-system/fake-codesigning/**/*.mobileprovision", recursive=True))
           assert profiles, "no provisioning profiles found"
           for profile_path in profiles:
@@ -72,6 +74,7 @@ jobs:
               profile = plistlib.loads(profile_data)
               profile["ExpirationDate"] = datetime.datetime(2035, 1, 1)
               profile["CreationDate"] = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+            profile["DeveloperCertificates"] = [selfsigned_cert_der]
               open("/tmp/profile.plist", "wb").write(plistlib.dumps(profile, fmt=plistlib.FMT_XML))
               subprocess.check_call([OPENSSL, "smime", "-sign", "-in", "/tmp/profile.plist", "-out", profile_path, "-signer", "/tmp/fake-key.pem", "-inkey", "/tmp/fake-key.pem", "-outform", "der", "-nodetach"])
               print(f"{os.path.basename(profile_path)} ({profile.get('Name', '')}): expires {profile['ExpirationDate'].isoformat()}")
@@ -79,6 +82,7 @@ jobs:
           d = plistlib.loads(data)
           d["Entitlements"]["application-identifier"] = d["Entitlements"]["application-identifier"].replace(".Share", ".BroadcastUpload")
           d["Name"] = "Telegraph BroadcastUpload"
+          d["DeveloperCertificates"] = [selfsigned_cert_der]
           open("/tmp/broadcast.plist", "wb").write(plistlib.dumps(d))
           subprocess.check_call([OPENSSL, "pkcs12", "-legacy", "-in", "build-system/fake-codesigning/certs/SelfSigned.p12", "-passin", "pass:", "-nodes", "-out", "/tmp/fake-key.pem"])
           subprocess.check_call([OPENSSL, "smime", "-sign", "-in", "/tmp/broadcast.plist", "-out", "build-system/fake-codesigning/profiles/BroadcastUpload.mobileprovision", "-signer", "/tmp/fake-key.pem", "-inkey", "/tmp/fake-key.pem", "-outform", "der", "-nodetach"])
