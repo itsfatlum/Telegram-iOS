@@ -154,6 +154,10 @@ jobs:
           mkdir -p "$BAZEL_CACHE_DIR" "$BAZEL_REPO_CACHE" artifacts build/artifacts
           python3 build-system/Make/ImportCertificates.py \
             --path build-system/fake-codesigning/certs
+          security list-keychains -d user -s temp.keychain login.keychain || true
+          security unlock-keychain -p temp temp.keychain || true
+          security add-trusted-cert -d -r trustRoot -k temp.keychain build-system/fake-codesigning/certs/Public.cer || true
+          security find-identity -v -p codesigning temp.keychain || true
           set -o pipefail
           security find-identity -v -p codesigning || true
           ls build-input/configuration-repository/provisioning-profiles/ || true
