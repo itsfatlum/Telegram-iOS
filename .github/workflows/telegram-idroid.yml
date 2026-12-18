@@ -62,7 +62,17 @@ jobs:
       - name: Write iDroid configuration
         run: |
           set -euo pipefail
-          cp build-system/fake-codesigning/profiles/Share.mobileprovision build-system/fake-codesigning/profiles/BroadcastUpload.mobileprovision
+          python3 <<'PY'
+          import subprocess, plistlib
+          data = subprocess.check_output(["openssl", "smime", "-inform", "der", "-verify", "-noverify", "-in", "build-system/fake-codesigning/profiles/Share.mobileprovision"], stderr=subprocess.DEVNULL)
+          d = plistlib.loads(data)
+          d["Entitlements"]["application-identifier"] = d["Entitlements"]["application-identifier"].replace(".Share", ".BroadcastUpload")
+          d["Name"] = "Telegraph BroadcastUpload"
+          open("/tmp/broadcast.plist", "wb").write(plistlib.dumps(d))
+          subprocess.check_call(["openssl", "pkcs12", "-legacy", "-in", "build-system/fake-codesigning/certs/SelfSigned.p12", "-passin", "pass:", "-nodes", "-out", "/tmp/fake-key.pem"])
+          subprocess.check_call(["openssl", "smime", "-sign", "-in", "/tmp/broadcast.plist", "-out", "build-system/fake-codesigning/profiles/BroadcastUpload.mobileprovision", "-signer", "/tmp/fake-key.pem", "-inkey", "/tmp/fake-key.pem", "-outform", "der", "-nodetach"])
+          print("BroadcastUpload profile generated")
+          PY
           python3 <<'PY'
           import json
           with open("build-system/appstore-configuration.json") as f:
