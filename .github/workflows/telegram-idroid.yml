@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     name: Build IPA (Xcode 16.4)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 240
     env:
       BUILD_CONFIGURATION: release_arm64
