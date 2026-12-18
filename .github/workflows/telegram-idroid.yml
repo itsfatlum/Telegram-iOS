@@ -74,7 +74,7 @@ jobs:
               profile = plistlib.loads(profile_data)
               profile["ExpirationDate"] = datetime.datetime(2035, 1, 1)
               profile["CreationDate"] = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
-            profile["DeveloperCertificates"] = [selfsigned_cert_der]
+              profile["DeveloperCertificates"] = [selfsigned_cert_der]
               open("/tmp/profile.plist", "wb").write(plistlib.dumps(profile, fmt=plistlib.FMT_XML))
               subprocess.check_call([OPENSSL, "smime", "-sign", "-in", "/tmp/profile.plist", "-out", profile_path, "-signer", "/tmp/fake-key.pem", "-inkey", "/tmp/fake-key.pem", "-outform", "der", "-nodetach"])
               print(f"{os.path.basename(profile_path)} ({profile.get('Name', '')}): expires {profile['ExpirationDate'].isoformat()}")
