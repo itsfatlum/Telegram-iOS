@@ -12,7 +12,7 @@ jobs:
   build:
     name: Build IPA (Xcode 16.4)
     runs-on: macos-15
-    timeout-minutes: 240
+    timeout-minutes: 360
     env:
       BUILD_CONFIGURATION: release_arm64
       BAZEL_USER_ROOT: /private/var/tmp/_bazel_telegram_ios
@@ -175,7 +175,7 @@ jobs:
             2>&1 | tee release-build.log
 
       - name: Save Bazel cache
-        if: ${{ !cancelled() && steps.bazel-cache.outcome == 'success' }}
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: |
