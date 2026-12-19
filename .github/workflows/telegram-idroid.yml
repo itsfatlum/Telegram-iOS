@@ -74,7 +74,7 @@ jobs:
               profile_data = subprocess.check_output([OPENSSL, "smime", "-verify", "-inform", "DER", "-noverify", "-in", profile_path], stderr=subprocess.DEVNULL)
               profile = plistlib.loads(profile_data)
               profile["ExpirationDate"] = datetime.datetime(2035, 1, 1)
-              profile["CreationDate"] = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+              profile["CreationDate"] = datetime.datetime(2026, 1, 1)
               profile["DeveloperCertificates"] = [selfsigned_cert_der]
               open("/tmp/profile.plist", "wb").write(plistlib.dumps(profile, fmt=plistlib.FMT_XML))
               subprocess.check_call([OPENSSL, "smime", "-sign", "-in", "/tmp/profile.plist", "-out", profile_path, "-signer", "/tmp/fake-key.pem", "-inkey", "/tmp/fake-key.pem", "-outform", "der", "-nodetach"])
@@ -97,7 +97,6 @@ jobs:
           import json
           with open("build-system/appstore-configuration.json") as f:
               cfg = json.load(f)
-          # Bundle/team must match build-system/fake-codesigning profiles.
           cfg["enable_siri"] = False
           cfg["enable_icloud"] = False
           with open("build-system/ci-configuration.json", "w") as f:
@@ -135,6 +134,24 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "Telegram ${APP_VERSION} (${BUILD_NUMBER})"
 
+      - name: Speedup patch (no extensions, no DSYM, no Watch)
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          path = "build-system/Make/Make.py"
+          src = open(path).read()
+          old = "        if self.disable_provisioning_profiles:\n            combined_arguments += ['--//Telegram:disableProvisioningProfiles']\n\n        if self.configuration_path is None:\n            raise Exception('configuration_path is not defined')\n\n        combined_arguments += [\n            '--override_repository=build_configuration={}'.format(self.configuration_path)\n        ]\n\n        combined_arguments += self.common_args\n        combined_arguments += self.common_build_args\n        combined_arguments += self.get_define_arguments()\n        combined_arguments += self.get_additional_build_arguments()\n\n        if self.remote_cache is not None:\n            combined_arguments += [\n                '--remote_cache={}'.format(self.remote_cache),\n                '--experimental_remote_downloader={}'.format(self.remote_cache)\n            ]\n        elif self.cache_dir is not None:\n            combined_arguments += [\n                '--disk_cache={path}'.format(path=self.cache_dir)\n            ]\n\n        combined_arguments += self.configuration_args\n\n        print('TelegramBuild: running')"
+          assert old in src, "invoke_build pattern not found"
+          src = src.replace(old, old.replace("print('TelegramBuild: running')", "combined_arguments += ['--//Telegram:disableExtensions=True']\n        print('TelegramBuild: running')"), 1)
+          src = src.replace("                '--apple_generate_dsym',\n", "")
+          src = src.replace("                '--output_groups=+dsyms',\n", "")
+          src = src.replace("                '--watchos_cpus=arm64_32',\n", "")
+          assert "disableExtensions=True" in src and "apple_generate_dsym" not in src
+          open(path, "w").write(src)
+          print("speedup patch applied")
+          PY
+          du -sh "$BAZEL_CACHE_DIR" "$BAZEL_REPO_CACHE" 2>/dev/null || true
+
       - name: Build IPA
         env:
           GH_TOKEN: ${{ github.token }}
@@ -171,6 +188,7 @@ jobs:
             --configuration="$BUILD_CONFIGURATION" \
             --buildNumber="$BUILD_NUMBER" \
             --continueOnError \
+            --enableParallelSwiftmoduleGeneration \
             --outputBuildArtifactsPath=build/artifacts \
             2>&1 | tee release-build.log
 
