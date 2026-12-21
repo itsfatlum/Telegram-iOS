@@ -53,8 +53,10 @@ jobs:
           path: |
             ${{ env.BAZEL_CACHE_DIR }}
             ${{ env.BAZEL_REPO_CACHE }}
-          key: bazel-idroid-release_arm64-${{ hashFiles('versions.json', 'MODULE.bazel', 'MODULE.bazel.lock') }}-${{ github.run_id }}
+          key: bazel-idroid-stage1-restore-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            bazel-idroid-stage2-
+            bazel-idroid-stage1-
             bazel-idroid-release_arm64-${{ hashFiles('versions.json', 'MODULE.bazel', 'MODULE.bazel.lock') }}-
             bazel-idroid-release_arm64-
 
@@ -204,7 +206,7 @@ jobs:
           path: |
             ${{ env.BAZEL_CACHE_DIR }}
             ${{ env.BAZEL_REPO_CACHE }}
-          key: bazel-idroid-stage1-${{ github.run_id }}
+          key: bazel-idroid-stage1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Report compiler errors
         if: failure()
@@ -259,8 +261,10 @@ jobs:
           path: |
             ${{ env.BAZEL_CACHE_DIR }}
             ${{ env.BAZEL_REPO_CACHE }}
-          key: bazel-idroid-stage1-${{ github.run_id }}
+          key: bazel-idroid-finish-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            bazel-idroid-stage1-
+            bazel-idroid-stage2-
             bazel-idroid-release_arm64-${{ hashFiles('versions.json', 'MODULE.bazel', 'MODULE.bazel.lock') }}-
             bazel-idroid-release_arm64-
 
@@ -362,7 +366,9 @@ jobs:
           PY
           du -sh "$BAZEL_CACHE_DIR" "$BAZEL_REPO_CACHE" 2>/dev/null || true
 
-      - name: Build IPA
+      - name: Build IPA (stage 2, time-boxed, cache saved either way)
+        timeout-minutes: 300
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -409,7 +415,7 @@ jobs:
           path: |
             ${{ env.BAZEL_CACHE_DIR }}
             ${{ env.BAZEL_REPO_CACHE }}
-          key: bazel-idroid-stage2-${{ github.run_id }}
+          key: bazel-idroid-stage2-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Report compiler errors
         if: failure()
